@@ -66,20 +66,20 @@ ul{margin:6px 0 0;padding-left:18px;font-size:13px}li{margin:3px 0}
 <div class="card">
  <h2>입력값 (SOXX 기준 · 비우면 제외 · 직접 수정 가능)</h2>
  <div class="grid" id="inputs"></div>
- <div class="note" style="margin-top:8px">VIX와 미 10년물 변화는 무료 데이터로 못 받는 경우가 있어 직접 입력할 수 있습니다.</div>
+ <div class="note" style="margin-top:8px">VIX가 안 받아지면 SOXX 20일 변동성으로 대신하고, 10년물 변화는 IEF ETF 가격으로 추정해 자동으로 채웁니다. 직접 입력해도 되지만 새로고침하면 자동값으로 덮어씁니다.</div>
 </div>
 
 <div class="card">
  <h2>데이터 연결 (Twelve Data 무료 키)</h2>
  <input id="key" type="password" placeholder="API 키 붙여넣기" autocomplete="off">
  <button class="s" id="savekey">키 저장</button>
- <div class="note" style="margin-top:8px">키는 이 기기의 브라우저에만 저장되고 파일에는 들어 있지 않습니다. 무료 플랜은 하루 800회, 분당 8회 제한이며 1회 새로고침에 3~4회가 소모됩니다.</div>
+ <div class="note" style="margin-top:8px">키는 이 기기의 브라우저에만 저장되고 파일에는 들어 있지 않습니다. 무료 플랜은 하루 800회, 분당 8회 제한이며 1회 새로고침에 4~5회가 소모됩니다.</div>
 </div>
 
 <p class="note">SOXX는 SOXL이 따라가는 반도체 지수를 레버리지 없이 추종하므로 추세·RSI는 SOXX로 계산합니다. 시세는 지연·오류가 있을 수 있어 주문 전 증권사 앱에서 확인하세요. 가중치와 임계값은 기본값이며 백테스트로 검증되지 않았습니다. 투자 조언이 아닌 참고용 점수입니다.</p>
 
 <script>
-const F=[["p","SOXX 현재가"],["ma50","SOXX 50일선"],["ma200","SOXX 200일선"],["hi","SOXX 52주 고점"],["rsi","SOXX RSI(14)"],["vix","VIX"],["y10","미 10년물 1개월 변화(bp)"],["rel","SOXX−QQQ 1개월 수익률차(%p)"]];
+const F=[["p","SOXX 현재가"],["ma50","SOXX 50일선"],["ma200","SOXX 200일선"],["hi","SOXX 52주 고점"],["rsi","SOXX RSI(14)"],["vix","VIX"],["y10","미 10년물 1개월 변화(bp)"],["rel","SOXX−QQQ 1개월 수익률차(%p)"],["rv","SOXX 20일 실현변동성(%)"]];
 const W={trend:.30,pull:.30,vol:.15,macro:.10,rel:.15};
 const NM={trend:"추세",pull:"눌림·과열",vol:"변동성",macro:"금리",rel:"상대강도"};
 const $=id=>document.getElementById(id);
@@ -94,12 +94,13 @@ const band=(x,t)=>{for(const [lim,s] of t)if(x<lim)return s;return t[t.length-1]
 const adj=()=>{let a=($("e_earn").checked?-8:0)+($("e_macro").checked?-4:0);a=Math.max(-14,a)+Number($("e_tone").value)*3;return Math.max(-15,Math.min(6,a))};
 
 function scores(v){
- const S={},{p,ma50:m5,ma200:m2,hi,rsi,vix,y10:y,rel}=v;
+ const S={},{p,ma50:m5,ma200:m2,hi,rsi,vix,y10:y,rel,rv}=v;
  if(p!=null&&(m5!=null||m2!=null)){let s=0,n=0;if(m2!=null){s+=p>m2?40:0;n+=40}if(m5!=null){s+=p>m5?30:0;n+=30}if(m5!=null&&m2!=null){s+=m5>m2?30:0;n+=30}S.trend=s/n*100}
  const a=[];if(p!=null&&hi!=null)a.push(band((hi-p)/hi*100,[[3,35],[8,60],[25,90],[40,65],[999,35]]));
  if(rsi!=null)a.push(band(rsi,[[30,90],[45,85],[60,65],[70,45],[80,25],[999,10]]));
  if(a.length)S.pull=a.reduce((x,z)=>x+z)/a.length;
  if(vix!=null)S.vol=band(vix,[[16,80],[20,75],[25,55],[30,35],[999,25]]);
+ else if(rv!=null)S.vol=band(rv,[[25,80],[35,70],[45,50],[60,30],[999,20]]);
  if(y!=null)S.macro=band(y,[[-20,85],[-5,70],[10,55],[25,35],[9999,20]]);
  if(rel!=null)S.rel=band(rel,[[-5,30],[0,50],[5,70],[999,80]]);
  return S;
@@ -116,10 +117,11 @@ function WHY(k,v,s){
   if(v.rsi!=null)L.push("• RSI "+f(v.rsi)+" (30~45 과매도 반등이 유리, 70 이상은 과열 감점)");
   L.push("왜 보나: 좋은 추세 안에서 눌렸을 때 사야 평단이 낮고, 과열 때 사면 단기 조정에 3배로 맞습니다.");
  }else if(k==="vol"){
-  L.push("• VIX "+f(v.vix)+" (16 미만 안정, 20~25 경계, 30 이상 급변동)");
+  if(v.vix!=null)L.push("• VIX "+f(v.vix)+" (16 미만 안정, 20~25 경계, 30 이상 급변동)");
+  else L.push("• VIX 없음 → SOXX 20일 실현변동성 "+f(v.rv)+"% 사용 (25 미만 안정, 35~45 경계, 60 이상 급변동)");
   L.push("왜 보나: 변동성이 크면 SOXL의 일일 등락이 3배로 커지고 횡보 중 복리 손실(변동성 잠식)이 쌓입니다.");
  }else if(k==="macro"){
-  L.push("• 10년물 1개월 변화 "+f(v.y10)+"bp (-20 이하 우호, 25 이상 부담)");
+  L.push("• 10년물 1개월 변화 "+f(v.y10)+"bp (-20 이하 우호, 25 이상 부담). 자동값은 IEF ETF 가격으로 추정한 값입니다");
   L.push("왜 보나: 금리 하락은 성장주·반도체 밸류에이션에 우호적이고, 급등은 부담입니다.");
  }else{
   L.push("• SOXX − QQQ 1개월 수익률차 "+f(v.rel)+"%p (5 이상 강세, -5 이하 약세)");
@@ -216,9 +218,9 @@ async function refresh(){
  if(!(ls.get("td_key")||"")){st("아래에서 Twelve Data API 키를 먼저 저장하세요.");return}
  btn.disabled=true;st("시세 불러오는 중…");
  try{
-  const o=await td("SOXX,QQQ,SOXL",260);
+  const o=await td("SOXX,QQQ,SOXL,IEF",260);
   if(o&&o.status==="error"&&!o.SOXX){st("오류: "+(o.message||"요청 실패").slice(0,120));return}
-  const sx=ser(o.SOXX),qq=ser(o.QQQ),sl=ser(o.SOXL);
+  const sx=ser(o.SOXX),qq=ser(o.QQQ),sl=ser(o.SOXL),ie=ser(o.IEF);
   if(!sx||sx.length<200){st("SOXX 데이터를 받지 못했습니다 (키·한도 확인).");return}
   const C=sx.map(x=>x.c),n=C.length,p=C[n-1],avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
   setv("p",p);setv("ma50",avg(C.slice(-50)));setv("ma200",avg(C.slice(-200)));setv("hi",Math.max(...C.slice(-252)));
@@ -231,10 +233,12 @@ async function refresh(){
   if(qq&&qq.length>25){const qm=new Map(qq.map(x=>[x.d,x.c])),d0=sx[n-1].d,d1=sx[n-22].d;
    if(qm.has(d0)&&qm.has(d1))setv("rel",((p/C[n-22]-1)-(qm.get(d0)/qm.get(d1)-1))*100)}
   if(sl&&sl.length){$("s_now").value=sl[sl.length-1].c.toFixed(2);saveSell()}
-  try{const vv=ser(await td("VIX",2));if(vv&&vv.length)setv("vix",vv[vv.length-1].c);else msg=" · VIX는 직접 입력";}catch(e){msg=" · VIX는 직접 입력"}
+  if(ie&&ie.length>22){const m=ie.length,r=(ie[m-1].c/ie[m-22].c-1)*100;setv("y10",-r*100/7.5)}
+  {const rt=[];for(let i=n-20;i<n;i++)rt.push(Math.log(C[i]/C[i-1]));const mu=rt.reduce((a,b)=>a+b,0)/rt.length,sd=Math.sqrt(rt.reduce((a,b)=>a+(b-mu)*(b-mu),0)/(rt.length-1));setv("rv",sd*Math.sqrt(252)*100)}
+  try{const vv=ser(await td("VIX",2));if(vv&&vv.length)setv("vix",vv[vv.length-1].c);else{$("f_vix").value="";msg=" · VIX 대신 SOXX 변동성 사용"}}catch(e){$("f_vix").value="";msg=" · VIX 대신 SOXX 변동성 사용"}
   saveIn();calc();
   const age=(Date.now()-new Date(sx[n-1].d).getTime())/864e5;
-  st("기준일 "+sx[n-1].d+(age>4?" (오래된 데이터일 수 있음)":"")+msg+" · 10년물 변화는 직접 입력");
+  st("기준일 "+sx[n-1].d+(age>4?" (오래된 데이터일 수 있음)":"")+msg+(ie?" · 10년물 변화는 IEF로 추정":" · 10년물 변화는 직접 입력"));
  }catch(e){st("불러오기 실패: 네트워크 또는 한도를 확인하세요.")}
  finally{btn.disabled=false}
 }
