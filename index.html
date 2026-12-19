@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>SOXL 진입 추천도</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SOXL">
+<style>
+:root{--bg:#f6f7f9;--card:#fff;--tx:#111827;--mu:#6b7280;--bd:#e5e7eb;--ac:#2563eb;--g:#16a34a;--y:#d97706;--r:#dc2626;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1116;--card:#171b22;--tx:#e8eaed;--mu:#9aa3af;--bd:#262c36;--ac:#60a5fa;--g:#4ade80;--y:#fbbf24;--r:#f87171;color-scheme:dark}}
+html{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo",sans-serif;max-width:560px;margin-inline:auto;padding:calc(14px + env(safe-area-inset-top,0px)) 14px calc(24px + env(safe-area-inset-bottom,0px))}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-bottom:12px}
+h1{font-size:18px;margin:4px 0 12px}h2{font-size:14px;margin:0 0 10px;color:var(--mu);font-weight:600}
+.gauge{text-align:center}.score{font-size:64px;font-weight:700;line-height:1}
+.label{font-size:18px;font-weight:600;margin-top:6px}.sub{color:var(--mu);font-size:13px;margin-top:4px;min-height:18px}
+.bar{height:10px;border-radius:6px;background:var(--bd);overflow:hidden;margin-top:14px}.bar i{display:block;height:100%;width:0;transition:width .4s}
+.row{display:flex;align-items:center;gap:8px;margin:9px 0;font-size:14px;cursor:pointer}.row b{width:78px;font-weight:600}.row .mb{flex:1;height:6px;background:var(--bd);border-radius:4px;overflow:hidden}.row .mb i{display:block;height:100%}.row span{width:70px;text-align:right;color:var(--mu);font-size:12px}
+.why{margin:-2px 0 8px;padding:8px 10px;background:var(--bg);border-radius:8px;white-space:pre-line;font-size:12px;color:var(--mu)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{font-size:12px;color:var(--mu);display:block}
+input,select{width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font-size:16px}
+button{width:100%;padding:13px;border:0;border-radius:12px;background:var(--ac);color:#fff;font-size:16px;font-weight:600;margin-top:10px}
+button.s{background:var(--bd);color:var(--tx);padding:9px;font-size:14px}
+button:disabled{opacity:.5}
+#st{font-size:12px;color:var(--mu);margin-top:8px;min-height:16px}
+ul{margin:6px 0 0;padding-left:18px;font-size:13px}li{margin:3px 0}
+.note{font-size:12px;color:var(--mu)}
+.chk{display:flex;gap:8px;align-items:center;font-size:14px;margin:8px 0}.chk input{width:auto}
+</style>
+</head>
+<body>
+<h1>SOXL 진입 추천도</h1>
+
+<div class="card gauge">
+ <div class="score" id="score">--</div>
+ <div class="label" id="label">시세를 불러오세요</div>
+ <div class="sub" id="gate"></div>
+ <div class="bar"><i id="bar"></i></div>
+ <button id="fetch">최신 시세 불러오기</button>
+ <div id="st"></div>
+</div>
+
+<div class="card"><h2>신호별 점수 (탭하면 판단 이유)</h2><div id="rows"></div></div>
+<div class="card"><h2>가이드</h2><ul id="guide"></ul></div>
+
+<div class="card">
+ <h2>매도 가이드</h2>
+ <div class="grid">
+  <div><label>내 SOXL 평단 (선택)</label><input id="s_avg" type="number" step="any" inputmode="decimal"></div>
+  <div><label>SOXL 현재가</label><input id="s_now" type="number" step="any" inputmode="decimal"></div>
+  <div><label>보유 후 최고가 (선택)</label><input id="s_peak" type="number" step="any" inputmode="decimal"></div>
+ </div>
+ <ul id="sell"></ul>
+</div>
+
+<div class="card">
+ <h2>실적·뉴스 보정 (직접 체크)</h2>
+ <div class="chk"><input type="checkbox" id="e_earn"><label for="e_earn" style="font-size:14px;color:var(--tx)">3일 내 NVDA·TSM·ASML·AVGO 실적 (-8)</label></div>
+ <div class="chk"><input type="checkbox" id="e_macro"><label for="e_macro" style="font-size:14px;color:var(--tx)">2일 내 FOMC·CPI 발표 (-4)</label></div>
+ <label>최근 반도체 뉴스 분위기</label>
+ <select id="e_tone"><option value="-2">매우 부정 (-6)</option><option value="-1">부정 (-3)</option><option value="0" selected>중립 (0)</option><option value="1">긍정 (+3)</option><option value="2">매우 긍정 (+6)</option></select>
+</div>
+
+<div class="card">
+ <h2>입력값 (SOXX 기준 · 비우면 제외 · 직접 수정 가능)</h2>
+ <div class="grid" id="inputs"></div>
+ <div class="note" style="margin-top:8px">VIX와 미 10년물 변화는 무료 데이터로 못 받는 경우가 있어 직접 입력할 수 있습니다.</div>
+</div>
+
+<div class="card">
+ <h2>데이터 연결 (Twelve Data 무료 키)</h2>
+ <input id="key" type="password" placeholder="API 키 붙여넣기" autocomplete="off">
+ <button class="s" id="savekey">키 저장</button>
+ <div class="note" style="margin-top:8px">키는 이 기기의 브라우저에만 저장되고 파일에는 들어 있지 않습니다. 무료 플랜은 하루 800회, 분당 8회 제한이며 1회 새로고침에 3~4회가 소모됩니다.</div>
+</div>
+
+<p class="note">SOXX는 SOXL이 따라가는 반도체 지수를 레버리지 없이 추종하므로 추세·RSI는 SOXX로 계산합니다. 시세는 지연·오류가 있을 수 있어 주문 전 증권사 앱에서 확인하세요. 가중치와 임계값은 기본값이며 백테스트로 검증되지 않았습니다. 투자 조언이 아닌 참고용 점수입니다.</p>
+
+<script>
+const F=[["p","SOXX 현재가"],["ma50","SOXX 50일선"],["ma200","SOXX 200일선"],["hi","SOXX 52주 고점"],["rsi","SOXX RSI(14)"],["vix","VIX"],["y10","미 10년물 1개월 변화(bp)"],["rel","SOXX−QQQ 1개월 수익률차(%p)"]];
+const W={trend:.30,pull:.30,vol:.15,macro:.10,rel:.15};
+const NM={trend:"추세",pull:"눌림·과열",vol:"변동성",macro:"금리",rel:"상대강도"};
+const $=id=>document.getElementById(id);
+const OPEN={};let LASTSC=null;
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+const SELL=["s_avg","s_now","s_peak"],EVT=["e_earn","e_macro","e_tone"];
+
+F.forEach(([k,n])=>{const d=document.createElement("div"),l=document.createElement("label"),i=document.createElement("input");l.textContent=n;i.id="f_"+k;i.type="number";i.step="any";i.inputMode="decimal";i.addEventListener("input",()=>{saveIn();calc()});d.append(l,i);$("inputs").append(d)});
+const val=k=>{const v=$("f_"+k).value;return v===""?null:Number(v)};
+const col=s=>s>=70?"var(--g)":s>=45?"var(--y)":"var(--r)";
+const band=(x,t)=>{for(const [lim,s] of t)if(x<lim)return s;return t[t.length-1][1]};
+const adj=()=>{let a=($("e_earn").checked?-8:0)+($("e_macro").checked?-4:0);a=Math.max(-14,a)+Number($("e_tone").value)*3;return Math.max(-15,Math.min(6,a))};
+
+function scores(v){
+ const S={},{p,ma50:m5,ma200:m2,hi,rsi,vix,y10:y,rel}=v;
+ if(p!=null&&(m5!=null||m2!=null)){let s=0,n=0;if(m2!=null){s+=p>m2?40:0;n+=40}if(m5!=null){s+=p>m5?30:0;n+=30}if(m5!=null&&m2!=null){s+=m5>m2?30:0;n+=30}S.trend=s/n*100}
+ const a=[];if(p!=null&&hi!=null)a.push(band((hi-p)/hi*100,[[3,35],[8,60],[25,90],[40,65],[999,35]]));
+ if(rsi!=null)a.push(band(rsi,[[30,90],[45,85],[60,65],[70,45],[80,25],[999,10]]));
+ if(a.length)S.pull=a.reduce((x,z)=>x+z)/a.length;
+ if(vix!=null)S.vol=band(vix,[[16,80],[20,75],[25,55],[30,35],[999,25]]);
+ if(y!=null)S.macro=band(y,[[-20,85],[-5,70],[10,55],[25,35],[9999,20]]);
+ if(rel!=null)S.rel=band(rel,[[-5,30],[0,50],[5,70],[999,80]]);
+ return S;
+}
+function WHY(k,v,s){
+ const f=x=>x==null?"-":Number(x).toFixed(2),L=["점수 "+Math.round(s)+"점"];
+ if(k==="trend"){
+  if(v.ma200!=null)L.push("• 현재가 "+f(v.p)+(v.p>v.ma200?" > ":" ≤ ")+"200일선 "+f(v.ma200)+" → "+(v.p>v.ma200?"+40":"0")+"점");
+  if(v.ma50!=null)L.push("• 현재가"+(v.p>v.ma50?" > ":" ≤ ")+"50일선 "+f(v.ma50)+" → "+(v.p>v.ma50?"+30":"0")+"점");
+  if(v.ma50!=null&&v.ma200!=null)L.push("• 50일선"+(v.ma50>v.ma200?" > ":" ≤ ")+"200일선 → "+(v.ma50>v.ma200?"+30":"0")+"점");
+  L.push("왜 보나: 하락 추세에서 3배 레버리지는 손실이 복리로 커져 회복이 어렵습니다. 200일선 아래면 이 신호가 0~30점이라 종합점수가 구조적으로 낮아집니다.");
+ }else if(k==="pull"){
+  if(v.hi!=null)L.push("• 52주 고점 대비 -"+((v.hi-v.p)/v.hi*100).toFixed(1)+"% (8~25% 조정이 가장 유리, 3% 미만은 추격 매수라 감점, 40% 이상은 붕괴 위험)");
+  if(v.rsi!=null)L.push("• RSI "+f(v.rsi)+" (30~45 과매도 반등이 유리, 70 이상은 과열 감점)");
+  L.push("왜 보나: 좋은 추세 안에서 눌렸을 때 사야 평단이 낮고, 과열 때 사면 단기 조정에 3배로 맞습니다.");
+ }else if(k==="vol"){
+  L.push("• VIX "+f(v.vix)+" (16 미만 안정, 20~25 경계, 30 이상 급변동)");
+  L.push("왜 보나: 변동성이 크면 SOXL의 일일 등락이 3배로 커지고 횡보 중 복리 손실(변동성 잠식)이 쌓입니다.");
+ }else if(k==="macro"){
+  L.push("• 10년물 1개월 변화 "+f(v.y10)+"bp (-20 이하 우호, 25 이상 부담)");
+  L.push("왜 보나: 금리 하락은 성장주·반도체 밸류에이션에 우호적이고, 급등은 부담입니다.");
+ }else{
+  L.push("• SOXX − QQQ 1개월 수익률차 "+f(v.rel)+"%p (5 이상 강세, -5 이하 약세)");
+  L.push("왜 보나: 반도체가 시장을 앞서 이끌 때 모멘텀이 이어질 확률이 높습니다.");
+ }
+ return L.join("\n");
+}
+function calc(){
+ const v={};F.forEach(([k])=>v[k]=val(k));
+ const S=scores(v),rows=$("rows");rows.textContent="";
+ let tw=0,ts=0;for(const k in S){tw+=W[k];ts+=S[k]*W[k]}
+ for(const k of Object.keys(W)){
+  const r=document.createElement("div");r.className="row";
+  const b=document.createElement("b");b.textContent=NM[k];
+  const m=document.createElement("div");m.className="mb";const i=document.createElement("i");
+  const sp=document.createElement("span");
+  if(S[k]!=null){i.style.width=S[k]+"%";i.style.background=col(S[k]);sp.textContent=Math.round(S[k])+"점 · "+Math.round(W[k]*100)+"%"}else sp.textContent="입력 없음";
+  m.append(i);r.append(b,m,sp);r.addEventListener("click",()=>{OPEN[k]=!OPEN[k];calc()});rows.append(r);
+  if(OPEN[k]&&S[k]!=null){const e=document.createElement("div");e.className="why";e.textContent=WHY(k,v,S[k]);rows.append(e)}
+ }
+ const g=$("guide");g.textContent="";
+ const add=t=>{const li=document.createElement("li");li.textContent=t;g.append(li)};
+ if(!tw){$("score").textContent="--";$("label").textContent="시세를 불러오세요";$("bar").style.width="0";$("gate").textContent="";sell(null);return}
+ let score=ts/tw,gate="";
+ if(S.trend==null&&score>55){score=55;gate="추세 신호 미입력: 점수 상한 55 적용 (50·200일선 필요)"}
+ else if(v.p!=null&&v.ma200!=null&&v.p<v.ma200)gate="200일선 아래: 하락추세 (반등 매매로만 접근)";
+ const A0=adj();
+ score=Math.max(0,Math.min(100,Math.round(score)+A0));
+ $("score").textContent=score;$("score").style.color=col(score);
+ $("bar").style.width=score+"%";$("bar").style.background=col(score);
+ $("gate").textContent=gate+(tw<.7?(gate?" · ":"")+"입력 신호가 적어 신뢰도 낮음":"");
+ let L,A;
+ if(score>=75){L="적극 진입 구간";A=["계획 물량을 3회로 나눠 1차 50% 진입","나머지는 눌림 때 추가 매수"]}
+ else if(score>=60){L="분할 진입 가능";A=["계획 물량의 30~40%만 1차 진입","추세 유지·RSI 하락을 확인하며 추가"]}
+ else if(score>=45){L="관망 / 소액만";A=["신규 비중 확대 보류","조건 개선(추세 회복, 과열 해소) 대기"]}
+ else{L="진입 보류";A=["신규 진입 비추천","200일선 회복 또는 RSI 30대 반등 확인 후 재평가"]}
+ if(v.p!=null&&v.ma200!=null&&v.p<v.ma200&&score>=60){L="하락추세 내 반등 구간 (소액만)";A=["물량 20% 이내로 제한","SOXX 50일선 회복 전까지 손절선을 짧게 (평단 -15% 등)"]}
+ $("label").textContent=L;A.forEach(add);
+ if(A0)add("이벤트·뉴스 보정 "+(A0>0?"+":"")+A0+"점 반영됨");
+ add("SOXL은 하루 3배 추종이라 횡보·변동 장에서 복리 손실이 쌓입니다. 손절 기준을 먼저 정하세요.");
+ if(v.rsi!=null&&v.rsi>=70)add("RSI 70 이상: 단기 과열, 추격 매수는 불리합니다.");
+ if(v.vix!=null&&v.vix>=30)add("VIX 30 이상: 급변동 구간이라 비중을 더 작게 가져가세요.");
+ sell(score);
+}
+function sell(sc){
+ LASTSC=sc;const ul=$("sell");ul.textContent="";
+ const add=t=>{const li=document.createElement("li");li.textContent=t;ul.append(li)};
+ const p=val("p"),m5=val("ma50"),m2=val("ma200"),rsi=val("rsi"),vix=val("vix");
+ const avg=parseFloat($("s_avg").value),now=parseFloat($("s_now").value),pk=parseFloat($("s_peak").value);
+ let hit=false;
+ if(p!=null&&m2!=null&&p<m2){add("🔴 SOXX가 200일선 아래: 전량 청산 신호");hit=true}
+ else if(p!=null&&m5!=null&&p<m5){add("🟡 SOXX가 50일선 아래: 비중 절반 축소. 종가 기준 이틀 연속일 때만 실행하면 휩쏘를 줄일 수 있습니다");hit=true}
+ if(sc!=null&&sc<45){add("🔴 종합점수 45 미만: 청산선 이하");hit=true}
+ if(rsi!=null&&rsi>=80){add("🟡 RSI 80 이상 극단 과열: 보유분의 1/3 익절");hit=true}
+ else if(rsi!=null&&rsi>=70){add("🟡 RSI 70 이상 과열: 추가 매수 중단, 1/4 익절 검토");hit=true}
+ if(vix!=null&&vix>=30){add("🟡 VIX 30 이상: 변동성 급등, 비중 축소 검토");hit=true}
+ if(isFinite(avg)&&isFinite(now)){
+  const pl=(now/avg-1)*100;add("현재 수익률 "+pl.toFixed(1)+"%");
+  if(now<=avg*0.75){add("🔴 손절선(평단 -25%) 도달: 규칙대로 정리");hit=true}
+  else add("손절가 "+(avg*0.75).toFixed(2)+" (평단 -25%, SOXX 약 -8% 하락에 해당)");
+  if(pl>=100)add("🟢 +100% 이상: 추가 1/3 익절");else if(pl>=50)add("🟢 +50% 이상: 1/3 익절 구간");else add("익절 목표: +50%에서 1/3, +100%에서 1/3");
+ }
+ if(isFinite(pk)&&isFinite(now)){
+  if(now<=pk*0.75){add("🔴 최고가 대비 -25% 트레일링 스톱 도달: 청산");hit=true}
+  else add("트레일링 스톱 "+(pk*0.75).toFixed(2)+" (최고가 -25%)");
+ }
+ if(!hit)add("🟢 지금은 기술적 매도 신호 없음: 보유 유지");
+ add("규칙은 미리 정해 기계적으로 실행하세요. 기준값은 검증되지 않은 기본값입니다.");
+}
+function saveIn(){const o={};F.forEach(([k])=>o[k]=$("f_"+k).value);ls.set("soxl_in",JSON.stringify(o))}
+function saveSell(){ls.set("soxl_sell",JSON.stringify(SELL.map(x=>$(x).value)))}
+function saveEvt(){ls.set("soxl_evt",JSON.stringify([$("e_earn").checked,$("e_macro").checked,$("e_tone").value]))}
+try{
+ const o=JSON.parse(ls.get("soxl_in")||"{}");F.forEach(([k])=>{if(o[k]!=null)$("f_"+k).value=o[k]});
+ const a=JSON.parse(ls.get("soxl_sell")||"[]");SELL.forEach((id,i)=>{if(a[i]!=null)$(id).value=a[i]});
+ const e=JSON.parse(ls.get("soxl_evt")||"[]");if(e.length){$("e_earn").checked=!!e[0];$("e_macro").checked=!!e[1];$("e_tone").value=e[2]}
+}catch(e){}
+SELL.forEach(id=>$(id).addEventListener("input",()=>{saveSell();sell(LASTSC)}));
+EVT.forEach(id=>$(id).addEventListener("change",()=>{saveEvt();calc()}));
+$("key").value=ls.get("td_key")||"";
+$("savekey").addEventListener("click",()=>{ls.set("td_key",$("key").value.trim());$("st").textContent="키를 저장했습니다.";});
+
+/* ---- 시세 ---- */
+const st=t=>$("st").textContent=t;
+async function td(sym,size){
+ const k=ls.get("td_key")||"";
+ const r=await fetch("https://api.twelvedata.com/time_series?symbol="+encodeURIComponent(sym)+"&interval=1day&outputsize="+size+"&apikey="+encodeURIComponent(k));
+ return r.json();
+}
+const ser=o=>(o&&o.status!=="error"&&Array.isArray(o.values))?o.values.map(x=>({d:x.datetime,c:parseFloat(x.close)})).filter(x=>isFinite(x.c)).reverse():null;
+const setv=(k,x)=>{$("f_"+k).value=Number(x).toFixed(2)};
+async function refresh(){
+ const btn=$("fetch");
+ if(!(ls.get("td_key")||"")){st("아래에서 Twelve Data API 키를 먼저 저장하세요.");return}
+ btn.disabled=true;st("시세 불러오는 중…");
+ try{
+  const o=await td("SOXX,QQQ,SOXL",260);
+  if(o&&o.status==="error"&&!o.SOXX){st("오류: "+(o.message||"요청 실패").slice(0,120));return}
+  const sx=ser(o.SOXX),qq=ser(o.QQQ),sl=ser(o.SOXL);
+  if(!sx||sx.length<200){st("SOXX 데이터를 받지 못했습니다 (키·한도 확인).");return}
+  const C=sx.map(x=>x.c),n=C.length,p=C[n-1],avg=a=>a.reduce((s,x)=>s+x,0)/a.length;
+  setv("p",p);setv("ma50",avg(C.slice(-50)));setv("ma200",avg(C.slice(-200)));setv("hi",Math.max(...C.slice(-252)));
+  let ag=0,al=0,rsi=null;
+  for(let i=1;i<n;i++){const ch=C[i]-C[i-1],g=Math.max(ch,0),l=Math.max(-ch,0);
+   if(i<=14){ag+=g/14;al+=l/14;if(i===14)rsi=al===0?100:100-100/(1+ag/al)}
+   else{ag=(ag*13+g)/14;al=(al*13+l)/14;rsi=al===0?100:100-100/(1+ag/al)}}
+  if(rsi!=null)setv("rsi",rsi);
+  let msg="";
+  if(qq&&qq.length>25){const qm=new Map(qq.map(x=>[x.d,x.c])),d0=sx[n-1].d,d1=sx[n-22].d;
+   if(qm.has(d0)&&qm.has(d1))setv("rel",((p/C[n-22]-1)-(qm.get(d0)/qm.get(d1)-1))*100)}
+  if(sl&&sl.length){$("s_now").value=sl[sl.length-1].c.toFixed(2);saveSell()}
+  try{const vv=ser(await td("VIX",2));if(vv&&vv.length)setv("vix",vv[vv.length-1].c);else msg=" · VIX는 직접 입력";}catch(e){msg=" · VIX는 직접 입력"}
+  saveIn();calc();
+  const age=(Date.now()-new Date(sx[n-1].d).getTime())/864e5;
+  st("기준일 "+sx[n-1].d+(age>4?" (오래된 데이터일 수 있음)":"")+msg+" · 10년물 변화는 직접 입력");
+ }catch(e){st("불러오기 실패: 네트워크 또는 한도를 확인하세요.")}
+ finally{btn.disabled=false}
+}
+$("fetch").addEventListener("click",refresh);
+calc();
+if(ls.get("td_key"))refresh();
+</script>
+</body>
+</html>
